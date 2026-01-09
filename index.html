@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE COUSINS CREW VOTING</title>
+
+<style>
+body{
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg,#e3f2fd,#f9fbff);
+    padding:20px;
+}
+.container{
+    max-width:900px;
+    margin:auto;
+    background:#fff;
+    padding:20px;
+    border-radius:12px;
+    box-shadow:0 10px 30px rgba(0,0,0,0.1);
+}
+h1,h2{text-align:center;color:#0d47a1}
+input,button{
+    width:100%;
+    padding:12px;
+    margin:8px 0;
+    border-radius:6px;
+    border:1px solid #ccc;
+}
+button{
+    background:#1565c0;
+    color:#fff;
+    border:none;
+    cursor:pointer;
+}
+button:hover{background:#0d47a1}
+.grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(90px,1fr));
+    gap:12px;
+    margin-top:15px;
+}
+.box{
+    background:#bbdefb;
+    padding:25px;
+    font-size:30px;
+    text-align:center;
+    border-radius:10px;
+    cursor:pointer;
+    transition:transform 0.2s;
+}
+.box:hover{transform:scale(1.05)}
+.box.taken{
+    background:#eee;
+    cursor:not-allowed;
+}
+.stats, .log{
+    background:#f1f8ff;
+    padding:10px;
+    border-radius:8px;
+    margin-top:15px;
+}
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:10px;
+}
+th,td{
+    border:1px solid #ddd;
+    padding:8px;
+    text-align:center;
+}
+th{background:#1565c0;color:#fff}
+.winner{background:#c8e6c9;font-weight:bold}
+.admin{
+    margin-top:25px;
+    border-top:2px dashed #ccc;
+    padding-top:15px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>🎡 THE COUSINS CREW VOTING</h1>
+
+<h2>Member Voting</h2>
+<input id="name" placeholder="Member Name">
+<input id="phone" placeholder="Phone Number">
+<button onclick="startVoting()">Select a Gift Box 🎁</button>
+
+<div class="grid" id="grid"></div>
+
+<div class="stats">
+<b>📊 Live Stats</b><br>
+Total Members Voted: <span id="count">0</span><br>
+Voting Status: <span id="status"></span>
+</div>
+
+<h2>📋 Results (Month <span id="monthNo"></span>)</h2>
+<div id="results"></div>
+
+<div class="log">
+<b>📜 Activity Log</b>
+<ul id="activity"></ul>
+</div>
+
+<div class="admin">
+<h2>🔐 Admin Panel</h2>
+<input id="adminPin" placeholder="Admin PIN">
+<button onclick="closeVoting()">Close Voting</button>
+<button onclick="nextMonth()">Next Month</button>
+<button onclick="resetSystem()">Reset System</button>
+</div>
+
+</div>
+
+
+<script>
+const ADMIN_PIN = "jay5369,";
+const TOTAL_BOXES = 12;
+
+function shuffle(a) { return a.sort(() => Math.random() - 0.5); }
+
+let state = JSON.parse(localStorage.getItem("merryState")) || {
+    votingOpen: true,
+    members: [],
+    month: 1,
+    numbers: shuffle([...Array(TOTAL_BOXES).keys()].map(i => i + 1)),
+    taken: [],
+    logs: []
+};
+
+let currentUser = null;
+
+function updateUI() {
+    document.getElementById("count").textContent = state.members.length;
+    document.getElementById("monthNo").textContent = state.month;
+    document.getElementById("status").textContent = state.votingOpen ? "OPEN" : "CLOSED";
+    showResults();
+    showLogs();
+}
+updateUI();
+
+function startVoting() {
+    if (!state.votingOpen) return alert("Voting is currently closed by Admin.");
+    
+    const n = document.getElementById("name").value.trim();
+    const p = document.getElementById("phone").value.trim();
+
+    if (!n || !p) return alert("Please enter both Name and Phone Number.");
+    if (state.members.some(m => m.phone === p)) return alert("This phone number has already voted.");
+    if (state.members.length >= TOTAL_BOXES) return alert("All slots are filled!");
+
+    currentUser = { name: n, phone: p };
+    renderBoxes();
+}
+
+function renderBoxes() {
+    const grid = document.getElementById("grid");
+    grid.innerHTML = "";
+    state.numbers.forEach(num => {
+        const b = document.createElement("div");
+        b.className = "box";
+        const isTaken = state.taken.includes(num);
+        b.textContent = isTaken ? "🔒" : "🎁";
+        
+        if (isTaken) {
+            b.classList.add("taken");
+        } else {
+            b.onclick = () => selectBox(num);
+        }
+        grid.appendChild(b);
+    });
+}
+
+function mask(p) { return p.slice(0, 4) + "****" + p.slice(-2); }
+
+function selectBox(num) {
+    state.members.push({ ...currentUser, number: num });
+    state.taken.push(num);
+    
+    const logMsg = `${currentUser.name} picked Box #${num}`;
+    state.logs.unshift(logMsg);
+
+    alert(`Congratulations ${currentUser.name}! You picked Box #${num}.`);
+
+    document.getElementById("name").value = "";
+    document.getElementById("phone").value = "";
+    document.getElementById("grid").innerHTML = "";
+
+    save();
+    whatsappNotify(currentUser, num);
+}
+
+
+function notifyMember(user, num) {
+
+    const message = `🎡 COUSINS CREW VOTING UPDATE
+Name: ${user.name}
+Box Selected: 🎁
+Month: ${state.month}
+Status: Vote Successful
+
+Thank you for participating!`;
+
+    if ("Notification" in window) {
+        if (Notification.permission === "granted") {
+            new Notification("Cousins Crew Update", {
+                body: message
+            });
+        } else {
+            Notification.requestPermission();
+        }
+    }
+
+    const whatsappURL = `https://wa.me/?text=${encodeURIComponent(message)}`;
+    window.open(whatsappURL, "_blank");
+
+    const smsURL = `sms:${user.phone}?body=${encodeURIComponent(message)}`;
+    setTimeout(() => {
+        window.location.href = smsURL;
+    }, 800);
+}
+
+
+
+function selectBox(num) {
+    state.members.push({ ...currentUser, number: num });
+    state.taken.push(num);
+
+    state.logs.unshift(`${currentUser.name} voted successfully`);
+    save();
+
+    notifyMember(currentUser, num);
+
+    alert(`🎉 ${currentUser.name}, your vote has been recorded!`);
+
+    document.getElementById("name").value = "";
+    document.getElementById("phone").value = "";
+    document.getElementById("grid").innerHTML = "";
+}
+
+
+function showResults() {
+    const resDiv = document.getElementById("results");
+    if (!state.members.length) {
+        resDiv.innerHTML = "<p style='text-align:center'>No votes cast yet.</p>";
+        return;
+    }
+
+    const sorted = [...state.members].sort((a, b) => a.number - b.number);
+    
+    let html = `<table><tr><th>Pos</th><th>Name</th><th>Phone</th><th>Status</th></tr>`;
+    sorted.forEach((m) => {
+        const isCurrentMonth = (m.number === state.month);
+        html += `<tr class="${isCurrentMonth ? 'winner' : ''}">
+            <td>${m.number}</td>
+            <td>${m.name}</td>
+            <td>${mask(m.phone)}</td>
+            <td>${isCurrentMonth ? "💰 Payout" : "Waiting"}</td>
+        </tr>`;
+    });
+    html += "</table>";
+    resDiv.innerHTML = html;
+}
+
+function showLogs() {
+    const act = document.getElementById("activity");
+    act.innerHTML = "";
+    state.logs.slice(0, 5).forEach(l => {
+        const li = document.createElement("li");
+        li.textContent = l;
+        act.appendChild(li);
+    });
+}
+
+function checkPin() {
+    const pin = document.getElementById("adminPin").value;
+    return pin === ADMIN_PIN;
+}
+
+function closeVoting() {
+    if (!checkPin()) return alert("Incorrect Admin PIN");
+    state.votingOpen = false;
+    save();
+}
+
+function nextMonth() {
+    if (!checkPin()) return alert("Incorrect Admin PIN");
+    if (state.month < TOTAL_BOXES) {
+        state.month++;
+        save();
+    } else {
+        alert("Cycle complete!");
+    }
+}
+
+function resetSystem() {
+    if (!checkPin()) return alert("Incorrect Admin PIN");
+    if (confirm("This will delete ALL data. Are you sure?")) {
+        localStorage.removeItem("merryState");
+        location.reload();
+    }
+}
+
+function save() {
+    localStorage.setItem("merryState", JSON.stringify(state));
+    updateUI();
+}
+</script>
+
+</body>
+</html>
